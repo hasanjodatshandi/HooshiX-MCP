@@ -69,6 +69,12 @@
           "default": true,
           "description": "Enable security validation blocking dangerous terminal commands (e.g., rm -rf, sudo, mkfs). WARNING: Disabling this allows execution of destructive system commands."
         },
+        "brud.localPrivilegeCheckEnabled": {
+          "type": "boolean",
+          "default": false,
+          "scope": "machine",
+          "description": "Allow the fixed MCP sudo identity check to request local confirmation in VS Code. No command arguments or credentials are accepted."
+        },
         "brud.toolAllowList": {
           "type": "object",
           "default": {},
