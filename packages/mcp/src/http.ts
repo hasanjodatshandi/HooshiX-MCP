@@ -4,6 +4,7 @@ import { bootMcpWorkspace } from './bootstrap';
 import { createBrudMcpServer, resolveServerIdentity } from './server';
 import { createConcurrencyLimiter } from './limits';
 import type { ServerIdentity } from './server';
+import type { RequestLocalPrivilegeCheck } from './localPrivilegeCheck';
 
 export interface HttpServerOptions {
   readonly port?: number;
@@ -13,6 +14,7 @@ export interface HttpServerOptions {
   readonly identity?: ServerIdentity;
   readonly clientVersion?: string;
   readonly maxConcurrentRequests?: number;
+  readonly requestLocalPrivilegeCheck?: RequestLocalPrivilegeCheck;
 }
 
 export interface StartedHttpServer {
@@ -112,6 +114,7 @@ export async function startHttpServer(
         signal: controller.signal,
         executionTimeoutMs: timeoutMs,
         onExecutionSettled: releaseOnce,
+        requestLocalPrivilegeCheck: options.requestLocalPrivilegeCheck,
       });
 
       res.on('close', () => {

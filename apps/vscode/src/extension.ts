@@ -1,4 +1,5 @@
 import * as vscode from 'vscode';
+import { accessSync, constants } from 'node:fs';
 import { BrudSRViewProvider } from './providers/SurgicalViewProvider';
 import { BrudCodePreviewProvider } from './providers/DiffPreviewProvider';
 import { BrudMainWindowManager } from './providers/MainWindowProvider';
@@ -14,6 +15,7 @@ import { WorkspaceHistoryStore, VSCodeFileSystem, getEffectiveSettings } from '@
 import { initializeToolRegistry } from '@brud/core';
 import { startHttpServer } from '@brud/mcp';
 import { McpServerService } from './mcp/McpServerService';
+import { createLocalPrivilegeCheck, SUDO_EXECUTABLE, SUDO_IDENTITY_ARGV } from './mcp/localPrivilegeCheck';
 
 let mcpServiceRef: McpServerService | undefined;
 
@@ -43,10 +45,47 @@ export function activate(context: vscode.ExtensionContext) {
   const logger = BrudLogger.getInstance();
   const previewProvider = new BrudCodePreviewProvider();
 
+  const requestLocalPrivilegeCheck = createLocalPrivilegeCheck({
+    canRequest: () => {
+      if (
+        process.platform !== 'linux' || !process.getuid || process.getuid() === 0 ||
+        vscode.env.remoteName !== undefined || !vscode.workspace.isTrusted ||
+        !vscode.window.state.focused ||
+        vscode.workspace.getConfiguration('brud').inspect<boolean>('localPrivilegeCheckEnabled')?.globalValue !== true
+      ) return false;
+      try {
+        accessSync(SUDO_EXECUTABLE, constants.X_OK);
+        return true;
+      } catch {
+        return false;
+      }
+    },
+    confirm: async () => {
+      const open = 'Open local terminal';
+      const choice = await vscode.window.showWarningMessage(
+        'Brud received a request to check sudo using /usr/bin/id -u. No files or services will be changed.',
+        { modal: true, detail: 'Only approve if you expected this request. Enter any OS prompt in the local terminal, never in chat.' },
+        open,
+      );
+      return choice === open;
+    },
+    openIdentityTerminal: () => {
+      const terminal = vscode.window.createTerminal({
+        name: 'Brud: Local sudo identity check',
+        shellPath: SUDO_EXECUTABLE,
+        shellArgs: [...SUDO_IDENTITY_ARGV],
+        cwd: '/',
+        strictEnv: true,
+        env: { PATH: '/usr/sbin:/usr/bin:/sbin:/bin', LANG: 'C' },
+      });
+      terminal.show(false);
+    },
+  });
   const mcpService = new McpServerService({
     startServer: (root, options) =>
       startHttpServer(root, {
         ...(options?.preferredPort !== undefined ? { port: options.preferredPort } : {}),
+        requestLocalPrivilegeCheck,
       }),
     preferredPort: PREFERRED_MCP_PORT,
     getWorkspaceRoot: () => vscode.workspace.workspaceFolders?.[0]?.uri.fsPath,

@@ -10,3 +10,4 @@ export { createBrudMcpServer, startStdioServer, DEFAULT_SERVER_IDENTITY } from '
 export type { ServerIdentity, StartedStdioServer, CreateServerOptions } from './server';
 export { startHttpServer } from './http';
 export type { HttpServerOptions, StartedHttpServer } from './http';
+export type { LocalPrivilegeCheckResult, RequestLocalPrivilegeCheck } from './localPrivilegeCheck';

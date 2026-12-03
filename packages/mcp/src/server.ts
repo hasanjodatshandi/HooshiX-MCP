@@ -5,6 +5,7 @@ import type { McpWorkspace } from './bootstrap';
 import { getToolCatalog } from './catalog';
 import { dispatchToolCall } from './dispatch';
 import { withTimeout, ExecutionAbortedError } from './limits';
+import { handleLocalPrivilegeCheck, type RequestLocalPrivilegeCheck } from './localPrivilegeCheck';
 
 export interface ServerIdentity {
   readonly name: string;
@@ -46,6 +47,7 @@ export interface CreateServerOptions {
   readonly signal?: AbortSignal;
   readonly executionTimeoutMs?: number;
   readonly onExecutionSettled?: () => void;
+  readonly requestLocalPrivilegeCheck?: RequestLocalPrivilegeCheck;
 }
 
 export async function createBrudMcpServer(
@@ -72,13 +74,24 @@ export async function createBrudMcpServer(
       const result = await withTimeout(
         options.executionTimeoutMs,
         options.signal,
-        (signal) =>
-          dispatchToolCall(
+        async (signal) => {
+          const requestLocal = options.requestLocalPrivilegeCheck;
+          const guardedLocal: RequestLocalPrivilegeCheck | undefined = requestLocal
+            ? (localSignal, permission) =>
+                requestLocal(localSignal, () => permission() && workspace.settings.toolAllowList?.terminal_command !== false)
+            : undefined;
+          const local = await handleLocalPrivilegeCheck(
+            request.params.name, request.params.arguments, signal, guardedLocal,
+            () => workspace.settings.toolAllowList?.terminal_command !== false,
+          );
+          if (local !== undefined) return local;
+          return dispatchToolCall(
             workspace.kernel,
             request.params.name,
             request.params.arguments ?? {},
             { workspaceRoot: workspace.workspaceRoot, signal },
-          ),
+          );
+        },
         options.onExecutionSettled,
       );
       return {
